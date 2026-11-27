@@ -2,9 +2,7 @@
 
 > 粘贴一个公开 GitHub 仓库地址，30 秒内拿到一份**可解释的接入就绪度评分**、**主要风险清单**和**可直接执行的修复建议**。
 >
-> 48 小时实战题 · 在线体验：**部署后填写**（Render 地址，见第 10 节）
-
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/JYJ-hub118/repo-doctor)
+> 48 小时实战题 · 本地运行方式见第 3 节；如需公网 Demo，可按第 10 节一键部署。
 
 ![首页](docs/screenshots/home.png)
 
@@ -260,7 +258,9 @@ docker build -t repo-doctor .
 docker run -p 8787:8787 -e GITHUB_TOKEN=ghp_xxx repo-doctor
 ```
 
-### Render（推荐，免费层够用）
+### Render（可选，免费层够用）
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/JYJ-hub118/repo-doctor)
 
 1. 新建 **Web Service**，选择本仓库，Runtime 选 **Docker**；
 2. 环境变量：`GITHUB_TOKEN`（必填）、`AI_API_KEY`（可选）、`AI_BASE_URL`、`AI_MODEL`；
