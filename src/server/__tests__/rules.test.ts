@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { RepoFiles, walkRepo } from '../archive';
+import { RepoFiles, assertWithinDeadline, walkRepo } from '../archive';
 import { parseRepoUrl } from '../github';
 import { isAllowedValue, maskPath, maskSecret } from '../mask';
 import { analyzeRepository } from '../scanner';
@@ -246,5 +246,24 @@ describe('端到端评分', () => {
     const dimensions = computeDimensions([finding({ penalty: 12 })]);
     const total = dimensions.reduce((sum, d) => sum + d.earned, 0);
     expect(total).toBe(88);
+  });
+});
+
+describe('扫描总时长上限', () => {
+  it('超过截止时间后停止遍历与文件读取', async () => {
+    const dir = await makeRepo({ 'README.md': '# hi' });
+    const expired = Date.now() - 1;
+
+    await expect(walkRepo(dir, expired)).rejects.toMatchObject({ code: 'SCAN_TIMEOUT' });
+
+    const files = new RepoFiles(
+      dir,
+      [{ path: 'README.md', size: 4, ext: '.md', contentSkipped: false }],
+      expired,
+    );
+    await expect(files.read('README.md')).rejects.toMatchObject({ code: 'SCAN_TIMEOUT' });
+
+    // 未设置截止时间时不应误报
+    expect(() => assertWithinDeadline()).not.toThrow();
   });
 });

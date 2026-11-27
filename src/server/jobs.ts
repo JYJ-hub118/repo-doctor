@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { Report, ScanJobView, ScanPhase } from '../shared/types';
-import { RepoFiles, extractTarball, walkRepo } from './archive';
+import { RepoFiles, assertWithinDeadline, extractTarball, walkRepo } from './archive';
 import { generateAdvice } from './ai';
 import { config } from './config';
 import { ScanError, toUserError } from './errors';
@@ -80,6 +80,8 @@ function pruneJobs(): void {
 
 async function runScan(job: Job): Promise<void> {
   const started = Date.now();
+  // 单次体检的总时长上限：下载 / 解压 / 遍历 / 规则读取各阶段协作式检查
+  const deadline = started + config.limits.scanTimeoutMs;
   let tmpDir: string | null = null;
 
   const update = (phase: ScanPhase, progress: number, message: string): void => {
@@ -97,25 +99,27 @@ async function runScan(job: Job): Promise<void> {
     update('resolving', 9, '读取仓库元数据');
     const meta = await fetchRepoMeta(parsed);
     job.repo = meta.fullName;
+    assertWithinDeadline(deadline);
 
     update('fetching', 20, '下载仓库快照');
     tmpDir = await mkdtemp(path.join(os.tmpdir(), 'repo-doctor-'));
     const archivePath = path.join(tmpDir, 'repo.tar.gz');
-    const bytes = await downloadTarball(meta, archivePath);
+    const bytes = await downloadTarball(meta, archivePath, deadline);
 
     update('extracting', 38, `解压仓库（${(bytes / 1024 / 1024).toFixed(1)}MB）`);
     const extractDir = path.join(tmpDir, 'repo');
     await mkdir(extractDir, { recursive: true });
-    await extractTarball(archivePath, extractDir);
+    await extractTarball(archivePath, extractDir, deadline);
 
     update('scanning', 54, '遍历文件');
-    const walk = await walkRepo(extractDir);
-    const files = new RepoFiles(extractDir, walk.files);
+    const walk = await walkRepo(extractDir, deadline);
+    const files = new RepoFiles(extractDir, walk.files, deadline);
 
     update('scanning', 72, `执行规则检测（${walk.files.length} 个文件）`);
-    const analysis = await analyzeRepository(files, walk, Date.now() - started);
+    const analysis = await analyzeRepository(files, walk, Date.now() - started, deadline);
 
     update('scoring', 88, '计算接入就绪度');
+    assertWithinDeadline(deadline);
     const report: Report = {
       id: job.id,
       createdAt: new Date().toISOString(),
@@ -133,6 +137,7 @@ async function runScan(job: Job): Promise<void> {
 
     update('advising', 94, '生成接入建议');
     const { advice, ai } = await generateAdvice(report);
+    assertWithinDeadline(deadline);
     report.advice = advice;
     report.ai = ai;
     await store.save(report);

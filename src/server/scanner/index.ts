@@ -1,5 +1,5 @@
 import type { DimensionDetail, Finding, Report, ScanStats, Severity } from '../../shared/types';
-import type { RepoFiles, WalkResult } from '../archive';
+import { assertWithinDeadline, type RepoFiles, type WalkResult } from '../archive';
 import { ScanContext } from './context';
 import { analyzeDeps } from './rules/deps';
 import { analyzeHygiene } from './rules/hygiene';
@@ -31,18 +31,26 @@ export async function analyzeRepository(
   files: RepoFiles,
   walk: WalkResult,
   durationMs: number,
+  deadline?: number,
 ): Promise<AnalysisResult> {
   const ctx = new ScanContext(files);
 
   // 顺序执行：规则之间存在事实依赖（如 secrets 依赖 .gitignore），
   // 同时保证报告内容与顺序稳定，便于快照测试。
   await analyzeReadme(ctx);
+  assertWithinDeadline(deadline);
   await analyzeDeps(ctx);
+  assertWithinDeadline(deadline);
   await analyzeScripts(ctx);
+  assertWithinDeadline(deadline);
   await scanWindowsScripts(ctx);
+  assertWithinDeadline(deadline);
   await scanPaths(ctx);
+  assertWithinDeadline(deadline);
   await scanSecrets(ctx);
+  assertWithinDeadline(deadline);
   await analyzeHygiene(ctx);
+  assertWithinDeadline(deadline);
 
   const dimensions = computeDimensions(ctx.findings);
   const score = dimensions.reduce((sum, dim) => sum + dim.earned, 0);

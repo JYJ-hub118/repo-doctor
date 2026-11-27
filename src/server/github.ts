@@ -2,7 +2,7 @@ import { createWriteStream } from 'node:fs';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { config } from './config';
-import { ScanError } from './errors';
+import { ScanError, scanTimeoutError } from './errors';
 import type { RepoMeta } from '../shared/types';
 
 const API = 'https://api.github.com';
@@ -194,16 +194,24 @@ export async function fetchRepoMeta(parsed: ParsedRepo): Promise<RepoMeta> {
  * 下载 tarball 到临时文件。
  * 用流式写入 + 字节上限，避免超大仓库把进程内存打满。
  */
-export async function downloadTarball(meta: RepoMeta, destFile: string): Promise<number> {
+export async function downloadTarball(
+  meta: RepoMeta,
+  destFile: string,
+  deadline?: number,
+): Promise<number> {
   const url = `${API}/repos/${meta.owner}/${meta.name}/tarball/${meta.commitSha}`;
+  // 取「单次请求超时」与「剩余扫描时间」的较小值，保证不越过总截止时间
+  const remaining = deadline === undefined ? config.limits.fetchTimeoutMs : deadline - Date.now();
+  const timeoutMs = Math.max(1, Math.min(config.limits.fetchTimeoutMs, remaining));
   let res: Response;
   try {
     res = await fetch(url, {
       headers: ghHeaders(),
       redirect: 'follow',
-      signal: AbortSignal.timeout(config.limits.fetchTimeoutMs),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (error) {
+    if (deadline !== undefined && Date.now() >= deadline) throw scanTimeoutError();
     if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
       throw new ScanError('DOWNLOAD_TIMEOUT', '下载仓库超时，仓库可能过大，请稍后重试', 504);
     }
@@ -244,6 +252,10 @@ export async function downloadTarball(meta: RepoMeta, destFile: string): Promise
         `仓库快照超过 ${(config.limits.maxTarballBytes / 1024 / 1024).toFixed(0)}MB 上限，已中止扫描`,
         413,
       );
+    }
+    if (deadline !== undefined && Date.now() >= deadline) throw scanTimeoutError();
+    if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
+      throw new ScanError('DOWNLOAD_TIMEOUT', '下载仓库超时，仓库可能过大，请稍后重试', 504);
     }
     throw error;
   }

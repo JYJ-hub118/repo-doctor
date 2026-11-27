@@ -2,7 +2,14 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import * as tar from 'tar';
 import { config } from './config';
-import { ScanError } from './errors';
+import { ScanError, scanTimeoutError } from './errors';
+
+/** 各阶段共享的扫描截止时间（毫秒时间戳），超过即中止 */
+export function assertWithinDeadline(deadline?: number): void {
+  if (deadline !== undefined && Date.now() > deadline) {
+    throw scanTimeoutError();
+  }
+}
 
 /** 这些目录放的是依赖/产物，扫描它们既慢又没有意义 */
 const IGNORE_DIRS = new Set([
@@ -72,31 +79,52 @@ export interface WalkResult {
  * node-tar 默认会规范化路径，这里再显式过滤一次 `..` 与绝对路径，防止 zip-slip。
  * 同时按解压总量熔断，避免压缩炸弹。
  */
-export async function extractTarball(archivePath: string, destDir: string): Promise<void> {
+export async function extractTarball(
+  archivePath: string,
+  destDir: string,
+  deadline?: number,
+): Promise<void> {
   let extracted = 0;
   let overflow = false;
+  let timedOut = false;
 
-  await tar.x({
-    file: archivePath,
-    cwd: destDir,
-    strip: 1,
-    filter: (entryPath: string) => {
-      const normalized = entryPath.replace(/\\/g, '/');
-      if (normalized.includes('..')) return false;
-      if (path.isAbsolute(normalized) || /^[A-Za-z]:\//.test(normalized)) return false;
-      return true;
-    },
-    onentry: (entry: { size?: number; abort?: () => void }) => {
-      extracted += entry.size ?? 0;
-      if (extracted > config.limits.maxExtractedBytes) {
-        overflow = true;
-        entry.abort?.();
-      }
-    },
-  });
+  try {
+    await tar.x({
+      file: archivePath,
+      cwd: destDir,
+      strip: 1,
+      filter: (entryPath: string) => {
+        const normalized = entryPath.replace(/\\/g, '/');
+        if (normalized.includes('..')) return false;
+        if (path.isAbsolute(normalized) || /^[A-Za-z]:\//.test(normalized)) return false;
+        return true;
+      },
+      onentry: (entry: { size?: number; abort?: () => void }) => {
+        if (timedOut || overflow) return;
+        // 解压是 CPU 密集阶段，按条目检查截止时间，超时立即 abort
+        if (deadline !== undefined && Date.now() > deadline) {
+          timedOut = true;
+          entry.abort?.();
+          return;
+        }
+        extracted += entry.size ?? 0;
+        if (extracted > config.limits.maxExtractedBytes) {
+          overflow = true;
+          entry.abort?.();
+        }
+      },
+    });
+  } catch (error) {
+    if (timedOut) throw scanTimeoutError();
+    if (overflow) throw tooLargeError();
+    throw error;
+  }
 
-  if (overflow) {
-    throw new ScanError(
+  if (timedOut) throw scanTimeoutError();
+  if (overflow) throw tooLargeError();
+
+  function tooLargeError(): ScanError {
+    return new ScanError(
       'REPO_TOO_LARGE',
       `仓库解压后超过 ${(config.limits.maxExtractedBytes / 1024 / 1024).toFixed(0)}MB，已中止扫描`,
       413,
@@ -113,13 +141,14 @@ function shouldSkipContent(name: string, size: number): boolean {
   return false;
 }
 
-export async function walkRepo(root: string): Promise<WalkResult> {
+export async function walkRepo(root: string, deadline?: number): Promise<WalkResult> {
   const files: FileEntry[] = [];
   let skipped = 0;
   let truncated = false;
 
   async function walk(dir: string): Promise<void> {
     if (truncated) return;
+    assertWithinDeadline(deadline);
     let entries;
     try {
       entries = await readdir(dir, { withFileTypes: true });
@@ -128,6 +157,7 @@ export async function walkRepo(root: string): Promise<WalkResult> {
     }
     for (const entry of entries) {
       if (truncated) return;
+      assertWithinDeadline(deadline);
       const abs = path.join(dir, entry.name);
       if (entry.isSymbolicLink()) {
         skipped += 1;
@@ -179,6 +209,8 @@ export class RepoFiles {
   constructor(
     private readonly root: string,
     public readonly files: FileEntry[],
+    /** 规则执行阶段会反复读文件，每次读取前检查扫描截止时间 */
+    private readonly deadline?: number,
   ) {
     this.byPath = new Map(files.map((f) => [f.path, f]));
   }
@@ -202,6 +234,7 @@ export class RepoFiles {
   }
 
   async read(relPath: string): Promise<string | null> {
+    assertWithinDeadline(this.deadline);
     if (this.cache.has(relPath)) return this.cache.get(relPath) ?? null;
     const file = this.byPath.get(relPath);
     if (!file || file.contentSkipped) {

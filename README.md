@@ -67,7 +67,7 @@ npm start            # http://localhost:8787
 
 ```bash
 npm run typecheck    # tsc --noEmit
-npm test             # Vitest，18 个用例
+npm test             # Vitest，19 个用例
 npm run build        # 构建前端 + 服务端
 ```
 
@@ -100,7 +100,7 @@ npm run build        # 构建前端 + 服务端
 ```
 
 - 扫描任务进入内存队列，最多 2 个并发，其余排队；前端轮询进度。
-- 单次扫描超时 120 秒；GitHub 请求超时 60 秒。
+- 单次扫描总时长上限 120 秒：下载、解压、遍历与规则读文件各阶段都会检查截止时间，超时返回 `SCAN_TIMEOUT` 并清理临时目录；单次 GitHub 请求超时 60 秒。
 - 仓库代码**从不执行**，只做文本读取与正则匹配。
 
 ---
@@ -239,7 +239,7 @@ npm run build        # 构建前端 + 服务端
 | GET | `/api/report/:id` | 获取完整报告（含 findings、维度、统计、建议） |
 | GET | `/api/reports/recent?limit=12` | 最近报告摘要，用于首页 |
 
-错误码：`INVALID_URL`、`REPO_NOT_FOUND`、`REPO_TOO_LARGE`、`RATE_LIMITED`、`GITHUB_AUTH`、`SCAN_TIMEOUT`、`INTERNAL`。
+错误码：URL 解析 `INVALID_URL` / `EMPTY_URL` / `UNSUPPORTED_HOST`；仓库 `REPO_NOT_FOUND` / `PRIVATE_REPO` / `REF_NOT_FOUND` / `REPO_TOO_LARGE`；下载 `DOWNLOAD_TIMEOUT` / `DOWNLOAD_FAILED`；GitHub 限流与鉴权 `GITHUB_FORBIDDEN` / `GITHUB_AUTH` / `GITHUB_TIMEOUT` / `GITHUB_UNAVAILABLE` / `GITHUB_UNREACHABLE` / `GITHUB_ERROR`；扫描 `SCAN_TIMEOUT` / `TIMEOUT`；其他 `INTERNAL`。
 
 ```bash
 curl -X POST http://localhost:8787/api/scan \
@@ -299,7 +299,7 @@ src/
       context.ts        # 扫描上下文、finding 收集
       scoring.ts        # 四维评分
       rules/            # docs / deps / scripts / windows / paths / secrets / hygiene
-    __tests__/          # 18 个单元 / 端到端测试
+    __tests__/          # 19 个单元 / 端到端测试
   web/
     pages/              # Home / ScanProgress / Report
     components/         # 评分环、雷达图、风险表、顶栏

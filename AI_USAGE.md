@@ -44,7 +44,7 @@
 ### 3.1 静态检查
 
 - `npm run typecheck`（`tsc --noEmit`，strict）每轮改动后必须通过；
-- `npm test`：18 个 Vitest 用例，覆盖 URL 解析、脱敏、占位符过滤、`.gitignore` 匹配、密钥 / 路径 / Windows 脚本检测、库项目误报、维度封顶与总分公式；
+- `npm test`：19 个 Vitest 用例，覆盖 URL 解析、脱敏、占位符过滤、`.gitignore` 匹配、密钥 / 路径 / Windows 脚本检测、库项目误报、维度封顶与总分公式；
 - `npm run build`：Vite + esbuild 产物构建通过，并检查 chunk 体积。
 
 ### 3.2 动态验证（不看代码，看行为）
