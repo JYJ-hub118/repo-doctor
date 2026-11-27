@@ -4,6 +4,8 @@
 >
 > 48 小时实战题 · 在线体验：**部署后填写**（Render 地址，见第 10 节）
 
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/JYJ-hub118/repo-doctor)
+
 ![首页](docs/screenshots/home.png)
 
 ![体检报告](docs/screenshots/report.png)
@@ -48,7 +50,7 @@ Repo Doctor 在**不执行仓库代码**的前提下，按 commit 拉取仓库�
 要求：Node.js ≥ 20（推荐 22/24）。
 
 ```bash
-git clone <this-repo>
+git clone https://github.com/JYJ-hub118/repo-doctor.git
 cd repo-doctor
 npm install
 npm run dev          # 同时启动 Fastify (8787) 与 Vite (5173)
