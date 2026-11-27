@@ -67,7 +67,7 @@ npm start            # http://localhost:8787
 
 ```bash
 npm run typecheck    # tsc --noEmit
-npm test             # Vitest，17 个用例
+npm test             # Vitest，18 个用例
 npm run build        # 构建前端 + 服务端
 ```
 
@@ -229,7 +229,7 @@ npm run build        # 构建前端 + 服务端
 
 ## 9. API
 
-统一响应：`{ "code": 200, "message": "success", "data": {...}, "traceId": "..." }`（错误时 `code` 非 200）。
+成功响应直接返回资源对象；失败时返回 HTTP 4xx/5xx + `{ "code": "ERROR_CODE", "message": "可直接展示给用户的中文说明" }`。扫描发起类接口每个 IP 每小时最多 10 次，超限返回 429。
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
@@ -299,7 +299,7 @@ src/
       context.ts        # 扫描上下文、finding 收集
       scoring.ts        # 四维评分
       rules/            # docs / deps / scripts / windows / paths / secrets / hygiene
-    __tests__/          # 17 个单元 / 端到端测试
+    __tests__/          # 18 个单元 / 端到端测试
   web/
     pages/              # Home / ScanProgress / Report
     components/         # 评分环、雷达图、风险表、顶栏

@@ -213,6 +213,22 @@ describe('端到端评分', () => {
     expect(report.findings.some((f) => f.ruleId === 'scripts-no-build')).toBe(false);
   });
 
+  it('Go 库不因缺少启动入口扣分，Go 应用能识别 go run', async () => {
+    const library = await scan({
+      'go.mod': 'module example.com/gin\n\ngo 1.22\n',
+      'gin.go': 'package gin\n',
+    });
+    const libraryFinding = library.findings.find((f) => f.ruleId === 'scripts-no-start-library');
+    expect(libraryFinding?.penalty).toBe(0);
+
+    const app = await scan({
+      'go.mod': 'module example.com/app\n\ngo 1.22\n',
+      'main.go': 'package main\n\nfunc main() {}\n',
+    });
+    expect(app.stats.startCommands.some((command) => command.startsWith('go run .'))).toBe(true);
+    expect(app.findings.some((f) => f.ruleId.startsWith('scripts-no-start'))).toBe(false);
+  });
+
   it('维度扣分有封顶，不会出现负分', () => {
     const findings = Array.from({ length: 8 }, (_, i) =>
       finding({ id: `s-${i}`, category: 'secrets', ruleId: `secret-x-${i}`, penalty: 12 }),
