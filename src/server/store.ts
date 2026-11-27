@@ -57,8 +57,15 @@ class ReportStore {
 
   async recent(limit = 8): Promise<ReportSummary[]> {
     await this.load();
+    // 同一仓库只展示最新一次，避免反复调试把首页历史刷成同一条
+    const seen = new Set<string>();
     return [...this.reports.values()]
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .filter((report) => {
+        if (seen.has(report.repo.fullName)) return false;
+        seen.add(report.repo.fullName);
+        return true;
+      })
       .slice(0, limit)
       .map((report) => ({
         id: report.id,

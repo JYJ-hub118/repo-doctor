@@ -81,7 +81,7 @@ npm run build        # 构建前端 + 服务端
 | `HOST` | 否 | `0.0.0.0` | 监听地址 |
 | `GITHUB_TOKEN` | 否 | 空 | 配置后 GitHub API 限额从 60 次/小时提升到 5000 次/小时（只读公开仓库即可，无需任何 scope） |
 | `AI_API_KEY` | 否 | 空 | OpenAI 兼容接口的 Key（如 DeepSeek）。不配置则使用规则模板 |
-| `AI_BASE_URL` | 否 | `https://api.deepseek.com` | AI 接口地址 |
+| `AI_BASE_URL` | 否 | `https://api.deepseek.com/v1` | OpenAI 兼容接口地址 |
 | `AI_MODEL` | 否 | `deepseek-chat` | 模型名 |
 | `DATA_DIR` | 否 | `./data` | 报告持久化目录（JSON） |
 
